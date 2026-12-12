@@ -556,7 +556,14 @@ const supportedFormatList = "gif, webp, apng, avif, png, jpeg, frames, mp4, webm
 // and is masked to a band around the keyed edge (the interior keeps its
 // colors); the morph op refines the edge (fill pinholes, shift ±N px, soft
 // edge). Every keyed recipe renders differently.
-const PipelineVersion = "2026-10-09.2"
+//
+// 2026-12-12.1: the GIF palette counts the last frame. palettegen's
+// stats_mode=diff only ever counts the frame before the one that arrives, so a
+// color that occurs in the last frame alone (or in a picture held to the end)
+// was missing from the palette and drawn as another one; the palette branch
+// now ends with frame 0 once more (enc.GIFArgs). Every ffmpeg-encoded GIF gets
+// a slightly different palette.
+const PipelineVersion = "2026-12-12.1"
 
 // ResultKey is the on-disk / URL identity of a recipe's rendered result:
 // sha256(recipe hash, PipelineVersion, discordlint.RulesVersion). It is what

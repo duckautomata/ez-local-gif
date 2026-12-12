@@ -24,12 +24,13 @@ import {
   type RotateParams,
   type Source,
   type SpeedParams,
+  type StartFrameParams,
   type Target,
   type TextParams,
   type TrimParams,
 } from './api';
 import { estimateScreenColor, landPick } from './eyedropper';
-import { clamp, fitSize, frameCount, frameSpan, GIF_MAX_FPS, normalizeHex, round, snapFPS, trimTime } from './format';
+import { clamp, fitSize, FRAME_TOLERANCE, frameCount, frameSpan, GIF_MAX_FPS, normalizeHex, round, snapFPS, trimTime } from './format';
 import {
   isAnimatedAsset,
   newImageOverlay,
@@ -179,6 +180,17 @@ export interface AutoCropCfg {
   threshold: number;
 }
 
+/**
+ * StartFrameCfg: which frame the animation starts on (op "startframe"). `time`
+ * is kept in output seconds of the clip WITHOUT the op (after trim, speed,
+ * reverse and bounce) rather than as a frame number, so another output fps
+ * keeps the same moment; startOffset turns it into a frame.
+ */
+export interface StartFrameCfg {
+  enabled: boolean;
+  time: number;
+}
+
 /** OpsCfg is the editable form of the op stack; buildOps() serialises it. */
 export interface OpsCfg {
   unpremultiply: boolean;
@@ -193,6 +205,8 @@ export interface OpsCfg {
   reverse: boolean;
   /** forward then backward, "ping-pong" (op "bounce", after reverse): frames and duration double */
   bounce: boolean;
+  /** start on another frame and play what came before it at the end (op "startframe", after bounce) */
+  startFrame: StartFrameCfg;
   flipRotate: FlipRotateCfg;
   background: BackgroundCfg;
   /** soft transparency edge (op "feather", emitted right after the keying ops and their morph) */
@@ -296,6 +310,7 @@ export function defaultOps(info?: ProbeInfo | null): OpsCfg {
     speed: { enabled: false, factor: 1 },
     reverse: false,
     bounce: false,
+    startFrame: { enabled: false, time: 0 },
     flipRotate: { enabled: false, horizontal: false, vertical: false, degrees: 0 },
     background: defaultBackground(),
     feather: { enabled: false, radius: FEATHER_DEFAULT },
@@ -799,8 +814,8 @@ export interface BuildOpsOptions {
  * buildOps serialises the op configuration in the documented order:
  * unpremultiply, delay, trim, speed, fps, the keys (colorkey × N or
  * chromakey) then morph (backgroundOps), feather, crop/autocrop, resize,
- * canvas, flip, rotate, reverse, bounce, then the text/overlay ops in the
- * user's order. With cropPreview the stack stops before crop, so the still
+ * canvas, flip, rotate, reverse, bounce, startframe, then the text/overlay
+ * ops in the user's order. With cropPreview the stack stops before crop, so the still
  * shows the full frame in source pixel coordinates for the drag rectangle;
  * with keyPreview the Background card's ops are skipped (the eyedropper
  * picks from the unkeyed frame).
@@ -879,6 +894,12 @@ export function buildOps(c: OpsCfg, opts: BuildOpsOptions = {}): Op[] {
   // [bounce] forwards then backwards (the graph compiles the {reverse, bounce}
   // group after the output fit in stack order).
   if (c.bounce) ops.push({ kind: 'bounce' });
+  // The start frame is a position in the finished animation, so it comes last
+  // of the three (the graph runs it there whatever the order).
+  if (c.startFrame.enabled && c.startFrame.time > 0) {
+    const p: StartFrameParams = { time: trimTime(c.startFrame.time) };
+    ops.push({ kind: 'startframe', params: p });
+  }
   ops.push(...overlayOps(c));
   return ops;
 }
@@ -1359,6 +1380,29 @@ export function planFrames(info: ProbeInfo | null | undefined, c: OpsCfg, out: O
 }
 
 /**
+ * startOffset mirrors graph.Plan.StartFrame: the 0-based frame of the clip as
+ * it plays without the startframe op that the animation starts on — the one
+ * shown at startFrame.time, wrapped at the clip's frame count (0 = not
+ * rotated). `c` should be effectiveOps.
+ */
+export function startOffset(info: ProbeInfo | null | undefined, c: OpsCfg, out: OutputCfg): number {
+  if (!info || !c.startFrame.enabled || !(c.startFrame.time > 0)) return 0;
+  const total = planFrames(info, c, out);
+  if (total <= 1) return 0;
+  return Math.floor(trimTime(c.startFrame.time) * planFPS(info, c, out) + FRAME_TOLERANCE) % total;
+}
+
+/**
+ * unrotatedFrame maps 0-based plan frame i (clamped) back to its frame number
+ * without the startframe op: output frame 0 is frame startOffset.
+ */
+export function unrotatedFrame(info: ProbeInfo | null | undefined, c: OpsCfg, out: OutputCfg, i: number): number {
+  const total = planFrames(info, c, out);
+  if (total <= 0) return 0;
+  return (clamp(Math.round(i), 0, total - 1) + startOffset(info, c, out)) % total;
+}
+
+/**
  * trimStartMax is the latest trim start the graph accepts: one source frame
  * before the end of the clip ("trim start at or beyond the end of the
  * source" is rejected), at the µs precision trim bounds carry (trimTime) so
@@ -1372,7 +1416,7 @@ export function trimStartMax(info: ProbeInfo, c: OpsCfg): number {
 
 /**
  * frameWindow is the source-time window [start, end] of 0-based plan frame
- * i — what Trim "from scrubber" uses: Start = where the frame starts, End =
+ * i (as the scrubber counts, i.e. from the start frame) — what Trim "from scrubber" uses: Start = where the frame starts, End =
  * where it ends. Both go through the current trim/speed (toSourceTime) and
  * are rounded to whole µs like buildOps sends them (trimTime — never ms: a
  * ms-rounded 0.067 starts a 30 fps clip one frame late); start is clamped
@@ -1385,7 +1429,7 @@ export function frameWindow(info: ProbeInfo, c: OpsCfg, out: OutputCfg, i: numbe
   const fps = planFPS(info, ops, out);
   const total = planFrames(info, ops, out);
   if (!(fps > 0) || total <= 0) return { start: 0, end: 0 };
-  let idx = clamp(Math.round(i), 0, total - 1);
+  let idx = unrotatedFrame(info, ops, out, i); // the trim runs before the start frame
   // A bounced plan doubles the frame count; an index in the mirrored half
   // shows the same source frame as its reflection in the forward half, so
   // fold it back first (frame N+k mirrors frame N−1−k) and work on the
@@ -1410,14 +1454,15 @@ export function frameWindow(info: ProbeInfo, c: OpsCfg, out: OutputCfg, i: numbe
  * clamps a mirrored-half time to the clip end and renders the wrong frame
  * (WEB-5). A bounced plan's mirrored half maps onto its forward twin (frame
  * N+k → N−1−k, like frameWindow), and a reverse op flips the forward grid
- * (with both the clip is [rev(F), F], so the two folds compose). Without
- * reverse/bounce it is i unchanged (clamped to the plan).
+ * (with both the clip is [rev(F), F], so the two folds compose); a start
+ * frame, which that stack lacks too, is undone first (unrotatedFrame).
+ * Without any of them it is i unchanged (clamped to the plan).
  */
 export function forwardFrame(info: ProbeInfo, c: OpsCfg, out: OutputCfg, i: number): number {
   const ops = effectiveOps(c, out);
   const total = planFrames(info, ops, out);
   if (total <= 0) return 0;
-  let idx = clamp(Math.round(i), 0, total - 1);
+  let idx = unrotatedFrame(info, ops, out, i);
   let fwdTotal = total;
   if (ops.bounce && !info.isStill && total >= 2 && total % 2 === 0) {
     fwdTotal = total / 2;
@@ -1525,10 +1570,12 @@ export interface MasterEstimate {
    * bounce, the bound render.go hands admitReversed); 0 for every other
    * render (an animated render's buffer is at most its master, which
    * `bytes` already measures; a bounce alone buffers nothing before its
-   * first frame) and when the count is unknown (the server cannot check it either)
+   * first frame) and when the count is unknown (the server cannot check it either).
+   * A start frame has a static render buffer too: the frames in front of it
+   * (the whole clip when a bounce is on as well)
    */
   bufferFrames: number;
-  /** w × h × 4 × bufferFrames: the reverse buffer admitReversed judges against the cap alone (RAM, not scratch); 0 when there is none */
+  /** w × h × 4 × bufferFrames: the buffer admitReversed judges against the cap alone (RAM, not scratch); 0 when there is none */
   bufferBytes: number;
   /** planFPS (0 = unknown) — turns a frame budget into seconds */
   fps: number;
@@ -1604,7 +1651,13 @@ export function planMaster(info: ProbeInfo | null | undefined, c: OpsCfg, out: O
   const frameBytes = canvas.w * canvas.h * 4;
   const bytes = frameBytes * frames;
   const factor = scratchFactor(buildOutput(out));
-  const bufferFrames = staticOut && !single && c.reverse ? Math.max(0, planFrames(info, c, out)) : 0;
+  // jobs.previewBufferFrames: the whole clip behind a reverse or bounce, else the frames in front of the start frame
+  const start = startOffset(info, c, out);
+  let bufferFrames = 0;
+  if (staticOut && !single) {
+    if (c.reverse || (c.bounce && start > 0)) bufferFrames = Math.max(0, planFrames(info, c, out));
+    else bufferFrames = start;
+  }
   return {
     w: canvas.w,
     h: canvas.h,

@@ -91,9 +91,9 @@ var geometryOps = map[string]bool{
 // or a morph's edge shift / smoothing changes which pixels reach the
 // threshold, moving the box.
 // Every other kind is either refused in front of the autocrop (geometryOps)
-// or invisible to the crop (reverse only reorders frames; text and overlays
-// are drawn on the output canvas after it) and is left out of the detection
-// and its memo key.
+// or invisible to the crop (reverse and startframe only reorder frames; text
+// and overlays are drawn on the output canvas after it) and is left out of
+// the detection and its memo key.
 var detectionOps = map[string]bool{
 	recipe.OpDelay: true, recipe.OpUnpremultiply: true,
 	recipe.OpTrim: true, recipe.OpSpeed: true, recipe.OpFPS: true,

@@ -94,7 +94,9 @@ export type OpKind =
   // Phase 4: forward then backward ("ping-pong"), no params — frames and duration double
   | 'bounce'
   // Phase 5a: alpha-plane edge cleanup after the keys (fill pinholes / shift edge / soft edge), hoisted with the keys like feather
-  | 'morph';
+  | 'morph'
+  // rotates the finished clip so it starts on another frame; frames and duration unchanged
+  | 'startframe';
 
 export type FitMode = 'contain' | 'cover' | 'exact';
 
@@ -147,6 +149,15 @@ export interface MorphParams {
  */
 export interface FeatherParams {
   radius?: number;
+}
+/**
+ * Go: recipe.StartFrameParams — where the animation starts, in output seconds
+ * of the clip without this op (after trim, speed, fps, reverse and bounce).
+ * The frame on screen at `time` becomes the first one and what came before it
+ * plays at the end; a time past the end wraps around.
+ */
+export interface StartFrameParams {
+  time: number;
 }
 /** Go: recipe.AutoCropParams — crop to the content box; `resolved` is filled by the server and ignored from a client. */
 export interface AutoCropParams {
@@ -240,7 +251,8 @@ export type OpParams =
   | TextParams
   | OverlayParams
   | FeatherParams
-  | MorphParams;
+  | MorphParams
+  | StartFrameParams;
 
 /** One step of the non-destructive op stack (Go: recipe.Op; params is json.RawMessage). */
 export interface Op {

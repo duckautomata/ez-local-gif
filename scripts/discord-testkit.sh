@@ -326,6 +326,8 @@ make_master_size() {
 # frames the app encodes a second time with -offsetting-transdiff and disposes
 # every frame in Go, discordlint.DisposeCompleteFrames — the kit's clip has
 # transparency on every frame and needs neither.)
+# The palette branch ends with frame 0 once more, as in the app: stats_mode=diff
+# never counts the last frame's own colors.
 #   gif_palette MASTER W H OUT [colors=256] [out_fps=$fps] [max_seconds]
 gif_palette() {
   local m=$1 w=$2 h=$3 out=$4 colors=${5:-256} ofps=${6:-$fps} maxs=${7:-}
@@ -333,7 +335,7 @@ gif_palette() {
   local ratef=""; [ "$ofps" != "$fps" ] && ratef="fps=${ofps},"
   mapfile -t in < <(read_master "$w" "$h" "$m")
   "$ffmpeg" -hide_banner -loglevel error -nostdin -y "${in[@]}" "${tail[@]+"${tail[@]}"}" \
-    -filter_complex "[0:v]${ratef}split[c][a];[a]alphaextract,lut=c0='gte(val,${ALPHA_T})*255'[m];color=c=0x${MATTE}:s=${w}x${h}:r=${ofps},format=rgba[bg];[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];[f][m]alphamerge,split[p1][p2];[p1]palettegen=max_colors=${colors}:reserve_transparent=1:stats_mode=diff[pal];[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle:alpha_threshold=${ALPHA_T}" \
+    -filter_complex "[0:v]${ratef}split[c][a];[a]alphaextract,lut=c0='gte(val,${ALPHA_T})*255'[m];color=c=0x${MATTE}:s=${w}x${h}:r=${ofps},format=rgba[bg];[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];[f][m]alphamerge,split=3[p1][p2][p3];[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=${colors}:reserve_transparent=1:stats_mode=diff[pal];[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle:alpha_threshold=${ALPHA_T}" \
     -gifflags -offsetting -loop 0 -f gif "$out"
 }
 #   gifsicle_o2 IN OUT [extra gifsicle args...]

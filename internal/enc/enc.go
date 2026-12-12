@@ -167,6 +167,11 @@ func MasterArgs(srcPath string, p *graph.Plan, outPath string) []string {
 // (SeekUnsafe/FilterTrim, e.g. a bounced animated WebP) stays entirely
 // unseeked as below.
 //
+// A plan with a start frame (p.StartFrame, the startframe op) is handled like
+// a bounced one for the same reason — its rotation counts frames from the
+// render's own start, so a later seek would rotate at the wrong frame (see
+// wholeClip).
+//
 // Any -ss/-to/-t/-sseof pairs in plan.InputArgs are dropped because the seek
 // replaces them; every other input option (e.g. -c:v libvpx-vp9) is kept.
 // The output label is always [outs].
@@ -274,7 +279,8 @@ func stillArgs(srcPath string, p *graph.Plan, s stillSeek, maxW int) []string {
 // (p.Bounced, Phase 4) is never seeked either, reversed or not: its bounce
 // stage buffers the whole trimmed clip and mirrors it, so the plan's own
 // InputArgs (trim seek included) are passed through unchanged and the -t
-// cap alone limits the preview.
+// cap alone limits the preview. The same goes for a plan with a start frame
+// (p.StartFrame).
 func ProxyArgs(srcPath string, p *graph.Plan, maxW int, maxSeconds float64, outPath string) []string {
 	if !planUsable(p) {
 		return nil
@@ -501,15 +507,35 @@ func gifFilter(m Master, o GIFOptions) string {
 		b.WriteString("[a]alphaextract,lut=c0='gte(val," + strconv.Itoa(o.AlphaThreshold) + ")*255'[m];")
 		b.WriteString("color=c=0x" + o.Matte + ":s=" + strconv.Itoa(vm.Width) + "x" + strconv.Itoa(vm.Height) + ":r=" + formatFloat(masterFPS(vm)) + ",format=rgba[bg];")
 		b.WriteString("[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];")
-		b.WriteString("[f][m]alphamerge,split[p1][p2];")
-		b.WriteString("[p1]palettegen=max_colors=" + strconv.Itoa(o.Colors) + ":reserve_transparent=1:stats_mode=" + o.StatsMode + "[pal];")
+		b.WriteString("[f][m]alphamerge," + o.paletteStage("1"))
 		b.WriteString("[p2][pal]paletteuse=dither=" + o.ditherArg() + ":diff_mode=rectangle:alpha_threshold=128[out]")
 		return b.String()
 	}
-	b.WriteString(in + "split[p1][p2];")
-	b.WriteString("[p1]palettegen=max_colors=" + strconv.Itoa(o.Colors) + ":reserve_transparent=0:stats_mode=" + o.StatsMode + "[pal];")
+	b.WriteString(in + o.paletteStage("0"))
 	b.WriteString("[p2][pal]paletteuse=dither=" + o.ditherArg() + ":diff_mode=rectangle[out]")
 	return b.String()
+}
+
+// paletteStage splits the stream into [p2] (for paletteuse) and the palette
+// branch, which ends in [pal]. reserve is palettegen's reserve_transparent.
+//
+// stats_mode=diff counts frame 0 whole and, whenever a frame arrives, the
+// pixels of the frame BEFORE it that changed: nothing ever counts the last
+// frame, so a color that only occurs there (or in a picture held to the end)
+// never reached the palette and was drawn in the nearest other color. The
+// palette branch therefore ends with frame 0 once more — the change the
+// viewer sees when the GIF loops. Every last-frame pixel then either differs
+// from frame 0 and is counted, or equals it and was counted there; the extra
+// frame, being last itself, adds nothing of its own, and the weighting of all
+// other frames stays what it was. paletteuse never sees it, so the output's
+// frames and timing are untouched. stats_mode=full counts every frame and
+// needs none of this.
+func (o GIFOptions) paletteStage(reserve string) string {
+	gen := "palettegen=max_colors=" + strconv.Itoa(o.Colors) + ":reserve_transparent=" + reserve + ":stats_mode=" + o.StatsMode + "[pal];"
+	if o.StatsMode != "diff" {
+		return "split[p1][p2];[p1]" + gen
+	}
+	return "split=3[p1][p2][p3];[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0," + gen
 }
 
 // GifsicleOptions controls the post-pass. Zero values: OptimizeLevel 2,
@@ -940,13 +966,14 @@ func stillSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 	g := newStillGrid(p)
 	target := g.clampTarget(g.trimStart + t*g.speed)
 	tOut := (target - g.trimStart) / g.speed // clamped output time
-	if p.Bounced {
+	if wholeClip(p) {
 		// The output timeline of a bounced plan is TWICE the source window
 		// (forward half then mirrored half), so the source-time clamp above
 		// would cap t at the forward half's end; clamp in output time
 		// instead (Duration and Frames are already doubled in the plan) —
 		// the slot maths below then select the mirrored half's frames by
-		// their (continued) absolute timestamps.
+		// their (continued) absolute timestamps. (A rotated plan's output
+		// time does not map onto source time by this formula either.)
 		tOut = t
 		if p.Duration > 0 {
 			tOut = math.Min(tOut, math.Max(p.Duration-stillEndMargin, 0))
@@ -956,7 +983,7 @@ func stillSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 	// huge t on a plan of unknown length cannot ask tpad/select to grind
 	// through tens of millions of cloned frames.
 	abs := g.capSlot(math.Min(math.Floor(tOut*g.fps+stillSlotEpsilon), maxStillIndex))
-	start, slots := g.seekBefore(target, fromStart || seekUnsafe(p) || p.Bounced)
+	start, slots := g.seekBefore(target, fromStart || seekUnsafe(p) || wholeClip(p))
 	slot := math.Max(abs-slots, 0) // slots between the seek and the wanted one
 	s := stillSeek{
 		start:     start,
@@ -967,7 +994,7 @@ func stillSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 	switch {
 	case seekUnsafe(p):
 		return s.unseeked()
-	case p.Bounced:
+	case wholeClip(p):
 		// A bounced plan (Phase 4) is never seeked past the render's own
 		// input window: the bounce stage buffers its input until EOF and
 		// mirrors it, so the decode must cover exactly TrimStart..TrimEnd —
@@ -978,6 +1005,8 @@ func stillSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 		// there too — and -to TrimEnd), the from-start slot maths above
 		// (slots = 0) select by absolute output time as usual, and the
 		// concat's second half carries the continued timestamps D..2D.
+		// A rotated plan (StartFrame) needs the same window: its rotation
+		// point is a frame count from the render's first frame.
 		if p.TrimEnd > 0 {
 			s.end = p.TrimEnd
 		}
@@ -993,6 +1022,14 @@ func stillSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 // sets one flag alone is still handled).
 func seekUnsafe(p *graph.Plan) bool {
 	return p.SeekUnsafe || p.FilterTrim
+}
+
+// wholeClip reports whether p must be decoded over the render's own input
+// window (-ss TrimStart -to TrimEnd), never from a later seek point: its
+// bounce stage mirrors everything it is handed, or its start-frame stage
+// counts frames from the render's first one.
+func wholeClip(p *graph.Plan) bool {
+	return p.Bounced || p.StartFrame > 0
 }
 
 // unseeked returns s without any input seek (no -ss, -itsoffset or -to): the
@@ -1061,7 +1098,7 @@ func reversedSeekFor(p *graph.Plan, t float64, fromStart bool) stillSeek {
 	if seekUnsafe(p) {
 		return s.unseeked()
 	}
-	if fromStart || p.SourceVFR || p.Bounced {
+	if fromStart || p.SourceVFR || wholeClip(p) {
 		// Bounced (Phase 4): decode the whole trimmed clip (-ss TrimStart
 		// -to TrimEnd, the render's own window) — the bounce buffers to
 		// input EOF and mirrors it, so a later seek would corrupt both
@@ -1099,7 +1136,7 @@ func (g stillGrid) reversedSeekStart(srcFPS, j float64, align bool) float64 {
 // whose demuxer cannot seek (seekUnsafe: animated WebP, trimmed or not) and
 // plans of unknown length are never seeked.
 func proxySeekFor(p *graph.Plan, maxSeconds float64) (stillSeek, bool) {
-	if !p.Reversed || seekUnsafe(p) || p.Bounced {
+	if !p.Reversed || seekUnsafe(p) || wholeClip(p) {
 		return stillSeek{}, false
 	}
 	g := newStillGrid(p)

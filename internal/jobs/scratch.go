@@ -150,15 +150,34 @@ func (m *Manager) masterCapError(what string, need int64, frames, width, height 
 // buffer would be bounded by nothing but host RAM. Forward plans buffer
 // nothing and are never gated on the frame count; an unknown frame count
 // (0) cannot be checked; what names the preview/render for the message.
+//
+// A plan with a start frame (Plan.StartFrame) is admitted here as well: the
+// rotation holds the frames in front of its first one until the rest of the
+// clip has played (previewBufferFrames gives the count).
 func (m *Manager) admitReversed(plan *graph.Plan, frames int, what string) error {
-	if plan == nil || (!plan.Reversed && !plan.Bounced) {
+	if plan == nil || (!plan.Reversed && !plan.Bounced && plan.StartFrame == 0) {
 		return nil
 	}
 	need := frameBytes(plan, frames)
 	if need == 0 || need <= m.opts.MaxMasterBytes {
 		return nil
 	}
-	return m.masterCapError("the reverse buffer of "+what, need, frames, plan.Width, plan.Height)
+	buffer := "the reverse buffer of "
+	if !plan.Reversed && !plan.Bounced {
+		buffer = "the start-frame buffer of "
+	}
+	return m.masterCapError(buffer+what, need, frames, plan.Width, plan.Height)
+}
+
+// previewBufferFrames is the frame count admitReversed judges an unseeked
+// plan on: the whole clip when a reverse or bounce stage holds it (a start
+// frame behind those only passes on frames they already hold, so it adds
+// nothing), else the Plan.StartFrame frames a rotation holds back.
+func previewBufferFrames(plan *graph.Plan) int {
+	if plan.Reversed || plan.Bounced {
+		return plan.Frames
+	}
+	return plan.StartFrame
 }
 
 // scratchReserve is what a render reserves from the scratch budget: the

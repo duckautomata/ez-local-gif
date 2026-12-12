@@ -361,8 +361,8 @@ func TestCapabilities(t *testing.T) {
 	if got, want := caps.Features["gifski"], e.jm.ToolVersions()["gifski"] != ""; got != want {
 		t.Errorf("features[gifski] = %v, want %v (tools.Gifski = %q, probed %q)", got, want, e.tools.Gifski, e.jm.ToolVersions()["gifski"])
 	}
-	if _, ok := caps.Features["fonts"]; !ok || len(caps.Features) != 13 || !caps.Features["morph"] {
-		t.Errorf("features = %v, want exactly fit/sequence/optimize/keying/overlays/proxy/fonts/feather/bounce/morph/inputPick/outputSave/gifski", caps.Features)
+	if _, ok := caps.Features["fonts"]; !ok || len(caps.Features) != 14 || !caps.Features["morph"] || !caps.Features["startFrame"] {
+		t.Errorf("features = %v, want exactly fit/sequence/optimize/keying/overlays/proxy/fonts/feather/bounce/morph/startFrame/inputPick/outputSave/gifski", caps.Features)
 	}
 }
 

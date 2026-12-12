@@ -50,6 +50,8 @@ import (
 // and Plan.Duration per bounce, so the master estimate needs no extra
 // factor, and the still/proxy admission treats a bounced plan like a
 // reversed one (the bounce's reverse branch buffers output-sized frames).
+// The startframe op changes neither count and is admitted the same way for
+// the frames it holds back (previewBufferFrames).
 
 // EncoderGifski is the recipe.Output.Encoder value of the gifski HQ path.
 const EncoderGifski = "gifski"

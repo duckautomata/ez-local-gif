@@ -13,7 +13,8 @@ images — sized for Discord's emote (256 KiB, 128×128) and sticker (512 KiB, 3
   opaque, flickering, stacked (old frames never cleared) or play-once after Discord's server-side
   transcode.
 - **Editing ops** — trim, crop, resize, fps/speed, background removal (chroma/color key),
-  feather (soft edges), image/text/animated overlays, reverse and bounce.
+  feather (soft edges), image/text/animated overlays, reverse, bounce and
+  changing the starting frame.
 - **Batch** — apply one preset to a folder's worth of clips at once.
 - **Lossless GIF fast path** — trim/crop/frame-drop a GIF without re-encoding it.
 - **/input picker + /output save** — read sources from a mounted host folder and save results

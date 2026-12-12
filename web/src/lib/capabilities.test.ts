@@ -13,7 +13,7 @@ function answer(features?: Record<string, boolean>, formats?: string[]): Capabil
   return c;
 }
 /** the Phase 4 and 5a names, off — what a Phase 3 server's answer maps to */
-const noPhase4 = { feather: false, bounce: false, inputPick: false, outputSave: false, gifski: false, morph: false };
+const noPhase4 = { feather: false, bounce: false, inputPick: false, outputSave: false, gifski: false, morph: false, startFrame: false };
 const phase3 = { fit: true, sequence: true, optimize: true, keying: true, overlays: true, proxy: true, fonts: true, ...noPhase4 };
 
 describe('featuresFrom', () => {

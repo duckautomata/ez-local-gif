@@ -137,7 +137,8 @@ func outputFormats() []string {
 // support from the formats list (web capabilities.svelte.ts
 // phase4OpsOffered); "morph" (Phase 5a) names the Background card's Edges
 // controls (the morph op: fill pinholes, shift edge, soft edge) the same
-// way. Every flag but those four is a property of this build.
+// way, and "startFrame" the Starting frame card (the startframe op). Every
+// flag but those four is a property of this build.
 func (s *Server) features(fonts bool, versions map[string]string) map[string]bool {
 	inputPick, outputSave := false, false
 	if s.jm != nil {
@@ -148,7 +149,8 @@ func (s *Server) features(fonts bool, versions map[string]string) map[string]boo
 		"fit": true, "sequence": true, "optimize": true,
 		"keying": true, "overlays": true, "proxy": true, "fonts": fonts,
 		"feather": true, "bounce": true, "morph": true,
-		"inputPick": inputPick, "outputSave": outputSave,
+		"startFrame": true,
+		"inputPick":  inputPick, "outputSave": outputSave,
 		"gifski": versions["gifski"] != "",
 	}
 }

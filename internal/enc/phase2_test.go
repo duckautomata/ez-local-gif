@@ -140,8 +140,8 @@ func TestGIFArgs_Variant(t *testing.T) {
 				"[a]alphaextract,lut=c0='gte(val,128)*255'[m];" +
 				"color=c=0x313338:s=160x120:r=20,format=rgba[bg];" +
 				"[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];" +
-				"[f][m]alphamerge,split[p1][p2];" +
-				"[p1]palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];" +
+				"[f][m]alphamerge,split=3[p1][p2][p3];" +
+				"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];" +
 				"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle:alpha_threshold=128[out]")...)
 		assertArgs(t, got, want)
 	})
@@ -151,8 +151,8 @@ func TestGIFArgs_Variant(t *testing.T) {
 		got := GIFArgs(o, GIFOptions{Colors: 64, Variant: &Variant{FPS: 12.5, Width: 112, Height: 112}}, "out.gif")
 		want := withRaw(gifTail(
 			"[0:v]fps=12.5:round=down,scale=112:112:flags=lanczos[v];" +
-				"[v]split[p1][p2];" +
-				"[p1]palettegen=max_colors=64:reserve_transparent=0:stats_mode=diff[pal];" +
+				"[v]split=3[p1][p2][p3];" +
+				"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=64:reserve_transparent=0:stats_mode=diff[pal];" +
 				"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]")...)
 		assertArgs(t, got, want)
 	})

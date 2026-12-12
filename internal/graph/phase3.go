@@ -684,6 +684,81 @@ func (c *compiler) bounce() {
 	c.emit("concat=n=2:v=1:a=0")
 }
 
+// startFrame compiles the startframe ops: the clip is rotated so that it
+// begins at the frame shown at StartFrameParams.Time and plays what came
+// before that frame at the end. It always runs behind the reverse/bounce
+// group, whatever the stack order — the time means a position in the finished
+// animation — and, like that group, after the output fit (the frames it
+// buffers are then output-sized) and before the final-canvas ops, whose time
+// windows are output seconds:
+//
+//	<chain so far>,format=rgba,split[sh][st];
+//	[st]trim=start_frame=K[stt];
+//	[sh]trim=end_frame=K[shh];
+//	[stt][shh]concat=n=2:v=1:a=0,setpts=round(N/(F*TB)),fps=F:round=near,…
+//
+// While the first branch drops its way to frame K, the second one's K frames
+// wait in front of the concat: that is the stage's buffer (Plan.StartFrame x
+// Width x Height x 4 B), bounded by jobs' admission like a reverse's.
+//
+// The frames are stamped anew behind the concat (N there is setpts' own
+// frame counter) because concat estimates a segment's length from its last
+// timestamp and frame count — a one-frame segment has length 0 and would put
+// two frames at the same time. setpts leaves the link without a frame rate,
+// which the rawvideo master, tpad and the overlays need; the fps stage
+// restores it and passes the exactly spaced frames through one to one
+// (startframe_ffmpeg_test.go).
+//
+// The offset counts frames the way the preview does, floor(Time*FPS), with
+// FrameTolerance for the microsecond rounding of a frame-grid time, and wraps
+// at the clip's frame count. An offset that comes to 0 emits nothing, and a
+// single-frame source is left alone (as for reverse). When the count is
+// unknown nothing can wrap: an offset past the real end then leaves the first
+// segment empty, i.e. the clip unrotated.
+func (c *compiler) startFrame(ops []decodedOp) error {
+	offset := 0.0
+	for _, d := range ops {
+		p, ok := d.params.(*recipe.StartFrameParams)
+		if !ok {
+			continue
+		}
+		if !(p.Time >= 0) || math.IsInf(p.Time, 0) {
+			return opErrorf(d, "time must be >= 0 (got %s)", fnum6(p.Time))
+		}
+		offset += math.Floor(p.Time*c.plan.FPS + FrameTolerance)
+	}
+	if offset == 0 || c.singleFrame() {
+		return nil
+	}
+	_, frames, err := c.timing()
+	if err != nil {
+		return err
+	}
+	if frames > 0 {
+		offset = math.Mod(offset, float64(frames))
+	}
+	if offset == 0 {
+		return nil
+	}
+	if !(offset <= math.MaxInt32) { // no real clip; keeps the conversion exact
+		return errorf("the start frame is too far into the clip")
+	}
+	k, fps := int(offset), fnum(c.plan.FPS)
+	c.ensureRGBA()
+	c.emit("split")
+	c.chains = append(c.chains,
+		c.input+strings.Join(c.stages, ",")+"[sh][st]",
+		fmt.Sprintf("[st]trim=start_frame=%d[stt]", k),
+		fmt.Sprintf("[sh]trim=end_frame=%d[shh]", k),
+	)
+	c.input, c.stages = "[stt][shh]", nil
+	c.emit("concat=n=2:v=1:a=0")
+	c.emit("setpts=round(N/(" + fps + "*TB))")
+	c.emit("fps=" + fps + ":round=near")
+	c.plan.StartFrame = k
+	return nil
+}
+
 // ---------------------------------------------------------------------------
 // Final-canvas ops: text and overlays, in the order given, on the output
 // canvas (after Output.Width/Height/Fit), so their coordinates are output

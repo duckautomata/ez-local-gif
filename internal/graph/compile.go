@@ -170,6 +170,8 @@ func decodeOp(i int, op recipe.Op) (decodedOp, error) {
 		params = new(recipe.MorphParams)
 	case recipe.OpAutoCrop:
 		params = new(recipe.AutoCropParams)
+	case recipe.OpStartFrame:
+		params = new(recipe.StartFrameParams)
 	case recipe.OpText:
 		params = new(recipe.TextParams)
 	case recipe.OpOverlay:
@@ -1023,9 +1025,22 @@ func (c *compiler) assemble() (*Plan, error) {
 	// The demuxer cannot be seeked at all (trimmed: FilterTrim; untrimmed:
 	// the preview renderers must still decode from the start).
 	p.SeekUnsafe = c.seq == nil && seekUnsafeDemuxer(c.src.Format)
+	var err error
+	if p.Duration, p.Frames, err = c.timing(); err != nil {
+		return nil, err
+	}
+	p.Bounced = c.bounces > 0
+	return p, nil
+}
+
+// timing derives the plan's Duration and Frames (0 = unknown) from the trim /
+// speed / fps stages and the bounce ops compiled so far: assemble reports
+// them, and startFrame needs the frame count to wrap its offset.
+func (c *compiler) timing() (duration float64, frames int, err error) {
+	p := &c.plan
 	switch {
 	case c.singleFrame():
-		p.Duration, p.Frames = 0, 1
+		return 0, 1, nil
 	case c.seq != nil:
 		// Image sequences are exact: the frames the trim selects on the
 		// image2 grid (sequenceSelection; all of them without a trim) last
@@ -1036,10 +1051,10 @@ func (c *compiler) assemble() (*Plan, error) {
 		if c.seq.count <= 0 {
 			break // unknown
 		}
-		p.Duration = float64(c.seq.selected) / c.seq.rate / p.Speed
-		p.Frames = sequenceFrames(c.seq.selected, p.Speed, c.seq.rate, p.FPS)
-		if p.Frames < 1 {
-			return nil, errorf("speed %s leaves no frame: %d sequence frame(s) end before the first output frame", fexact(p.Speed), c.seq.selected)
+		duration = float64(c.seq.selected) / c.seq.rate / p.Speed
+		frames = sequenceFrames(c.seq.selected, p.Speed, c.seq.rate, p.FPS)
+		if frames < 1 {
+			return 0, 0, errorf("speed %s leaves no frame: %d sequence frame(s) end before the first output frame", fexact(p.Speed), c.seq.selected)
 		}
 	default:
 		dur := c.sourceDuration()
@@ -1050,7 +1065,7 @@ func (c *compiler) assemble() (*Plan, error) {
 		if end <= 0 {
 			end = dur
 		}
-		p.Duration = math.Max(end-p.TrimStart, 0) / p.Speed
+		duration = math.Max(end-p.TrimStart, 0) / p.Speed
 		// floor, matching the fps stage's round=down; FrameTolerance absorbs
 		// the microsecond rounding of the seek args (see its doc); >= 1 so a
 		// sub-frame clip still plans a frame. The float -> int conversion
@@ -1061,10 +1076,10 @@ func (c *compiler) assemble() (*Plan, error) {
 		// reaches it today (ffprobe's duration is int64 microseconds, FPS is
 		// capped at MaxFPS), so this only hardens the invariant; +Inf lands
 		// in the same branch.
-		if f := math.Floor(p.Duration*p.FPS + FrameTolerance); f >= math.MaxInt {
-			p.Frames = math.MaxInt
+		if f := math.Floor(duration*p.FPS + FrameTolerance); f >= math.MaxInt {
+			frames = math.MaxInt
 		} else {
-			p.Frames = max(1, int(f))
+			frames = max(1, int(f))
 		}
 	}
 	// Each bounce (Phase 4) doubles the output: applied after the
@@ -1080,15 +1095,14 @@ func (c *compiler) assemble() (*Plan, error) {
 	// jobs' overflow-safe byte estimate (frameBytes, itself saturating at
 	// MaxInt64) refuses the plan instead.
 	for range c.bounces {
-		p.Duration *= 2
-		if p.Frames > math.MaxInt/2 {
-			p.Frames = math.MaxInt
+		duration *= 2
+		if frames > math.MaxInt/2 {
+			frames = math.MaxInt
 		} else {
-			p.Frames *= 2
+			frames *= 2
 		}
 	}
-	p.Bounced = c.bounces > 0
-	return p, nil
+	return duration, frames, nil
 }
 
 // checkFrame reports whether a w x h frame is within MaxDim per side and

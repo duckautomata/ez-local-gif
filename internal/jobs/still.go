@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -66,7 +68,9 @@ func (m *Manager) Still(ctx context.Context, srcHash string, ops []recipe.Op, ou
 // naming EZLG_MAX_MASTER_BYTES) when its reverse/bounce stage would buffer
 // more than Options.MaxMasterBytes — the whole (for bounce: doubled)
 // trimmed clip in output-sized RGBA frames, as the render's master would
-// (admitReversed). A forward plan is never gated on its frame count: the
+// (admitReversed). A start frame costs nothing here as long as the still can
+// be rewritten without it (stillWithoutStartFrame); otherwise the frames it
+// holds back are admitted the same way. A forward plan is never gated on its frame count: the
 // still seeks one frame ("-frames:v 1") and builds no master, so an
 // untrimmed 4K clip of any length previews (the graph caps no frame count
 // either; the render's cap applies at Submit). The ffmpeg run
@@ -98,10 +102,17 @@ func (m *Manager) StillSources(ctx context.Context, srcs []string, ops []recipe.
 	if err != nil {
 		return nil, err
 	}
-	if err := m.admitReversed(plan, plan.Frames, "this still"); err != nil {
+	t = clampStillTime(plan, t, s.main().Info.IsStill)
+	if plain, at, ok := stillWithoutStartFrame(plan, ops, s, t); ok {
+		ops = plain
+		if plan, err = m.compile(ctx, s, ops, subset); err != nil {
+			return nil, err
+		}
+		t = clampStillTime(plan, at, s.main().Info.IsStill)
+	}
+	if err := m.admitReversed(plan, previewBufferFrames(plan), "this still"); err != nil {
 		return nil, err
 	}
-	t = clampStillTime(plan, t, s.main().Info.IsStill)
 
 	key, err := stillKey(srcs, ops, subset, t, maxW)
 	if err != nil {
@@ -152,6 +163,54 @@ func (m *Manager) StillSources(ctx context.Context, srcs []string, ops []recipe.
 		m.memoWrite(memoPath, png, MaxStills, m.opts.MaxStillsBytes)
 		return png, nil
 	})
+}
+
+// stillWithoutStartFrame rewrites a still of a plan with a start frame as the
+// still of the same clip without it: the frame shown at output time t is
+// frame (i + StartFrame) mod Frames of the unrotated clip, so that one can be
+// seeked — and is often memoised already — where the rotated plan has to be
+// decoded and buffered from its start for every scrubber position. at is the
+// middle of that frame.
+//
+// It only applies while nothing drawn on top depends on the output time,
+// which the rotation shifts against the clip: no text or overlay with a time
+// window, and no animated overlay. ok false means the rotated plan must be
+// rendered as it is (also when the frame count is unknown: the offset then
+// has nothing to wrap at).
+func stillWithoutStartFrame(plan *graph.Plan, ops []recipe.Op, s *sources, t float64) (plain []recipe.Op, at float64, ok bool) {
+	if plan.StartFrame <= 0 || plan.Frames <= 1 || !(plan.FPS > 0) {
+		return nil, 0, false
+	}
+	plain = make([]recipe.Op, 0, len(ops))
+	for _, op := range ops {
+		switch op.Kind {
+		case recipe.OpStartFrame:
+			continue
+		case recipe.OpText:
+			var p recipe.TextParams
+			if json.Unmarshal(op.Params, &p) != nil || p.Start != 0 || p.End != 0 {
+				return nil, 0, false
+			}
+		case recipe.OpOverlay:
+			var p recipe.OverlayParams
+			if json.Unmarshal(op.Params, &p) != nil || p.Start != 0 || p.End != 0 {
+				return nil, 0, false
+			}
+			if p.Source < 0 || p.Source >= len(s.blobs) || !s.blobs[p.Source].Info.IsStill {
+				return nil, 0, false
+			}
+		}
+		plain = append(plain, op)
+	}
+	i := min(int(math.Floor(t*plan.FPS+graph.FrameTolerance)), plan.Frames-1)
+	// i < Frames and StartFrame < Frames: wrap without adding them up, the
+	// count may be saturated at MaxInt.
+	if tail := plan.Frames - plan.StartFrame; i < tail {
+		i += plan.StartFrame
+	} else {
+		i -= tail
+	}
+	return plain, (float64(i) + 0.5) / plan.FPS, true
 }
 
 // renderStill runs one still argv (ffmpegPrefix + args) and returns the

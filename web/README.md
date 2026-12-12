@@ -69,7 +69,7 @@ into the Go binary by `web/embed.go`.
     src/components/…             UploadZone (+ /input picker, mixed-drop choice), ProbeBadge, Preview
                                  (+ CropOverlay, OverlayLayer drag boxes, eyedropper layer, Play/Stop),
                                  AnchorGrid, ops/* (Trim, Crop + auto-crop, Resize, Fps, Speed + reverse
-                                 + bounce, Background, FlipRotate, Delay, OverlaysPanel →
+                                 + bounce, StartFrame, Background, FlipRotate, Delay, OverlaysPanel →
                                  TextOverlayCard / ImageOverlayCard + TimeRangeFields), OutputCard,
                                  RenderPanel, ResultCard (+ InChat, Save to /output), DiscordChecks,
                                  BatchPanel / BatchOpsPanel / BatchRenderPanel, ShortcutsOverlay,
@@ -263,8 +263,8 @@ into the Go binary by `web/embed.go`.
   auto-default from `info.premultiplied`), the shared "Use for" chips + Output
   card once at the top. Only geometry-independent global ops are offered:
   unpremultiply (per-row), fps, speed, feather, background removal, reverse,
-  bounce — trim/crop/autocrop/resize/canvas/overlays/text are disabled ("Open
-  in editor" on a row seeds the single view with that source). "Render all" =
+  bounce — trim/starting frame/crop/autocrop/resize/canvas/overlays/text are
+  disabled ("Open in editor" on a row seeds the single view with that source). "Render all" =
   one ordinary `POST /api/jobs` per row (same ops + output, that row's source);
   per-row progress via the existing SSE/polling, per-row result chip
   (size / pass-fail vs target) + Download, "Save all to /output" when
@@ -282,6 +282,13 @@ into the Go binary by `web/embed.go`.
   the Speed card next to Reverse → the `bounce` op (no params); stacks with
   reverse. The plan frames/duration double, which the scrubber and sticker
   ≤ 5 s hint reflect.
+- **Change starting frame** (`StartFrameCard`): a frame number, "from
+  scrubber" and "Middle" → the `startframe` op, emitted after bounce.
+  `app.ops.startFrame.time` holds output seconds of the clip *without* the op,
+  so another output fps keeps the same moment; `startOffset` turns it into the
+  frame the server starts on. The scrubber runs over the result (frame 1 = the
+  start frame): `unrotatedFrame` maps back wherever source time is needed
+  (Trim "from scrubber", crop mode). Forced off in batch.
 - **Save to /output / pick from /input**: the result card (and each batch row)
   gets "Save to /output" when `features.outputSave` — `POST
   /api/results/{recipeHash}/save {"file": name}` → toast with the returned

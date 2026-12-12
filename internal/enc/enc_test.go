@@ -976,8 +976,8 @@ const gifAlphaFilter = "[0:v]split[c][a];" +
 	"[a]alphaextract,lut=c0='gte(val,128)*255'[m];" +
 	"color=c=0x313338:s=320x240:r=25,format=rgba[bg];" +
 	"[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];" +
-	"[f][m]alphamerge,split[p1][p2];" +
-	"[p1]palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];" +
+	"[f][m]alphamerge,split=3[p1][p2][p3];" +
+	"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];" +
 	"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle:alpha_threshold=128[out]"
 
 func TestGIFArgs(t *testing.T) {
@@ -1017,8 +1017,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{CompleteFrames: true},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]", "0")...),
 		},
 		{
@@ -1026,8 +1026,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]", "0")...),
 		},
 		{
@@ -1051,8 +1051,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{Colors: 64, Dither: "floyd_steinberg", BayerScale: 5, Loop: 1},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=64:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=64:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=floyd_steinberg:diff_mode=rectangle[out]", "1")...),
 		},
 		{
@@ -1060,8 +1060,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{Dither: "bayer", BayerScale: 1},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=1:diff_mode=rectangle[out]", "0")...),
 		},
 		{
@@ -1076,8 +1076,8 @@ func TestGIFArgs(t *testing.T) {
 					"[a]alphaextract,lut=c0='gte(val,255)*255'[m];"+
 					"color=c=0x313338:s=320x240:r=25,format=rgba[bg];"+
 					"[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];"+
-					"[f][m]alphamerge,split[p1][p2];"+
-					"[p1]palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];"+
+					"[f][m]alphamerge,split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=1:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle:alpha_threshold=128[out]", "-1")...),
 		},
 		{
@@ -1091,8 +1091,8 @@ func TestGIFArgs(t *testing.T) {
 					"[a]alphaextract,lut=c0='gte(val,1)*255'[m];"+
 					"color=c=0xabcdef:s=320x240:r=25,format=rgba[bg];"+
 					"[bg][c]overlay=format=auto:shortest=1,format=rgb24[f];"+
-					"[f][m]alphamerge,split[p1][p2];"+
-					"[p1]palettegen=max_colors=3:reserve_transparent=1:stats_mode=diff[pal];"+
+					"[f][m]alphamerge,split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=3:reserve_transparent=1:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=none:diff_mode=rectangle:alpha_threshold=128[out]", "0")...),
 		},
 		{
@@ -1114,8 +1114,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{Colors: 2},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=2:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=2:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]", "0")...),
 		},
 		{
@@ -1123,8 +1123,8 @@ func TestGIFArgs(t *testing.T) {
 			m:    testMaster(),
 			o:    GIFOptions{Loop: 70000},
 			want: append(append([]string{}, raw...), gifTail(
-				"[0:v]split[p1][p2];"+
-					"[p1]palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
+				"[0:v]split=3[p1][p2][p3];"+
+					"[p3]trim=end_frame=1[p4];[p1][p4]concat=n=2:v=1:a=0,palettegen=max_colors=256:reserve_transparent=0:stats_mode=diff[pal];"+
 					"[p2][pal]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle[out]", "65535")...),
 		},
 		{

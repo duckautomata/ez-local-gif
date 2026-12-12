@@ -122,8 +122,22 @@ Polish + extras, DESIGN.md §10 item 4 — built 2026-08-29:
 - **Keyboard shortcuts** — Space plays/stops the preview, B cycles the backdrop, ? shows the
   shortcut overlay (plus the existing Ctrl+Enter render and ←/→ frame stepping).
 
+## Post-Phase-4 features
+
+- **Change starting frame (2026-12-12)** — start the animation on any frame: it plays from there to
+  the end, then from the beginning up to that frame, and loops there. Type a frame number, take the
+  one under the scrubber, or press "Middle". No frames are added or removed, and the preview,
+  scrubber and every output format follow. It counts frames after trim, fps, speed, reverse and
+  bounce; text and overlay times count from the new start.
+
 ## Post-Phase-4 fixes
 
+- **GIF colors of the last frame are right (2026-12-12)** — a color that appeared only in a GIF's
+  last frame, or in a picture held to the end, could come out as another color (a white last frame
+  after red, green and blue turned green): ffmpeg's `stats_mode=diff` palette never counts the last
+  frame. The palette step now sees the first frame once more at the end, as a looping viewer does;
+  the GIF's frames and timing are unchanged. File sizes move by a few percent either way. Cached
+  results are re-rendered (`PipelineVersion` 2026-12-12.1); DESIGN.md §4.2 (GIF row).
 - **Large sources are editable in-app (2026-09-13)** — the frame-master cap
   (`EZLG_MAX_MASTER_BYTES`, 2 GiB by default) now lives in the job admission alone. The still
   preview and the Play proxy of any source work whatever its length (an untrimmed 2560×1440,
@@ -212,9 +226,9 @@ Polish + extras, DESIGN.md §10 item 4 — built 2026-08-29:
   were never affected (different, correct code path — verified) and keep their bytes.
   Real-ffmpeg regression tests reproduce both upstream bugs and pin the workaround. Cached
   results are re-rendered (`PipelineVersion` 2026-09-19.4); DESIGN.md §4.2 (GIF row), §5.2
-  item 8. A mixed clip costs a second palette pass (once per size/rate in a fit search). Known
-  limits, older than this fix: the *colors* of a picture that appears after the first frame and
-  then holds still to the end can be off (ffmpeg's `stats_mode=diff` palette never counts them).
+  item 8. A mixed clip costs a second palette pass (once per size/rate in a fit search). A
+  limit older than this fix — the *colors* of a picture that appears after the first frame and
+  then holds still to the end could be off — was fixed on 2026-12-12 (see above).
   Not yet uploaded to Discord in this form: the reported clip's pre-gifsicle file is
   byte-identical to the verified variant 6, the final file has variant 2's structure.
 - **The held-frames repair no longer loses transparency (2026-09-20)** — repairing a GIF whose

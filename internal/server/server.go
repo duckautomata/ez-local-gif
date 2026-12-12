@@ -90,6 +90,7 @@
 //	                                "fonts": <true iff /api/fonts lists at least one face>,
 //	                                "feather": true, "bounce": true (the Phase 4 op kinds, named so
 //	                                the SPA can gate those cards on older servers),
+//	                                "morph": true, "startFrame": true (the same, for later ops),
 //	                                "inputPick": <true iff the /input dir was readable at startup>,
 //	                                "outputSave": <true iff the /output dir was writable at startup>,
 //	                                "gifski": <true iff the gifski binary answered its version probe>}}

@@ -1507,7 +1507,7 @@ func checkPlan(t *testing.T, got, want *Plan) {
 		if !strings.Contains(got.Filter, "trim=start=") || strings.Contains(strings.Join(got.InputArgs, " "), "-ss") || strings.Contains(strings.Join(got.InputArgs, " "), "-to") {
 			t.Errorf("a FilterTrim plan must carry the trim stage and no -ss/-to: %q %s", got.InputArgs, got.Filter)
 		}
-	} else if strings.Contains(got.Filter, "trim=") {
+	} else if strings.Contains(got.Filter, "trim=start=") {
 		t.Errorf("a trim stage without FilterTrim: %s", got.Filter)
 	}
 	if args := strings.Join(got.InputArgs, " "); got.SeekUnsafe && (strings.Contains(args, "-ss") || strings.Contains(args, "-to")) {

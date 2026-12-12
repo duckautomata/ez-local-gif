@@ -131,6 +131,26 @@ const (
 	OpOverlay   = "overlay"   // OverlayParams — image / animated image / video overlay from Recipe.Sources[Source]
 )
 
+// OpStartFrame changes which frame the animation starts on
+// (StartFrameParams): the clip is rotated, so it plays from that frame to the
+// end, then from the beginning up to it, and loops there. No frame is added,
+// dropped or repeated — Frames and Duration stay the same.
+const OpStartFrame = "startframe"
+
+// StartFrameParams: Time is where the animation starts, in output seconds of
+// the clip as it would play WITHOUT this op — after trim, speed, fps, reverse
+// and bounce, wherever the op sits in the stack. The frame on screen at that
+// time becomes the first one. A Time at or past the end of the clip wraps
+// around, as the loop itself does; 0 (or any multiple of the length) changes
+// nothing, and neither does the op on a still or one-frame source. Negative
+// times are a compile error. Several ops add up.
+//
+// Text and overlay time windows are measured on the resulting (rotated)
+// timeline, which is the one the preview scrubber shows.
+type StartFrameParams struct {
+	Time float64 `json:"time"`
+}
+
 // OpFeather (Phase 3 review) softens the frame's alpha edge (FeatherParams).
 // Like the keying ops it runs at full resolution: the compiler hoists it into
 // the keying group, interleaved with the keys in stack order, before any

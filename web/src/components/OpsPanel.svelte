@@ -11,6 +11,7 @@
   import OverlaysPanel from './ops/OverlaysPanel.svelte';
   import ResizeCard from './ops/ResizeCard.svelte';
   import SpeedCard from './ops/SpeedCard.svelte';
+  import StartFrameCard from './ops/StartFrameCard.svelte';
   import TrimCard from './ops/TrimCard.svelte';
 
   interface Props {
@@ -61,6 +62,7 @@
     <ResizeCard {info} />
     {#if !still}<FpsCard {info} />{/if}
     {#if !still}<SpeedCard {info} />{/if}
+    {#if !still}<StartFrameCard {info} />{/if}
     <BackgroundCard />
     <FeatherCard />
     <FlipRotateCard />

@@ -199,8 +199,12 @@ func (m *Manager) render(ctx context.Context, j *job) (*Result, error) {
 		// [bounce, reverse] case really buffers (the reverse consumes the
 		// concat's 2N frames) and a conservative bound for [reverse,
 		// bounce] (N buffered).
-		if plan.Reversed {
-			if err := m.admitReversed(plan, plan.Frames, "this render"); err != nil {
+		//
+		// A start frame (Plan.StartFrame) is covered too: the frame the
+		// render wants is the StartFrame-th one, and the rotation holds
+		// every frame in front of it by then.
+		if plan.Reversed || plan.StartFrame > 0 {
+			if err := m.admitReversed(plan, previewBufferFrames(plan), "this render"); err != nil {
 				return nil, err
 			}
 		}

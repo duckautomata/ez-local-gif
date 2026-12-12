@@ -199,8 +199,8 @@ export async function startBatch(files: readonly File[], deps: BatchDeps = {}): 
 /**
  * batchOpsCfg is the shared op configuration a batch row renders with: the
  * edited stack with every per-source (geometry-dependent) op forced off —
- * delay, trim, crop, auto-crop, resize, flip/rotate and the overlays — and
- * the row's own unpremultiply. What remains is exactly the batch-editable
+ * delay, trim, the start frame, crop, auto-crop, resize, flip/rotate and the
+ * overlays — and the row's own unpremultiply. What remains is exactly the batch-editable
  * set: fps, speed, reverse, bounce, background keying and feather.
  */
 export function batchOpsCfg(c: OpsCfg, unpremultiply: boolean): OpsCfg {
@@ -209,6 +209,7 @@ export function batchOpsCfg(c: OpsCfg, unpremultiply: boolean): OpsCfg {
     unpremultiply,
     delay: { ...c.delay, enabled: false },
     trim: { ...c.trim, enabled: false },
+    startFrame: { ...c.startFrame, enabled: false },
     crop: { ...c.crop, enabled: false },
     autocrop: { ...c.autocrop, enabled: false },
     resize: { ...c.resize, enabled: false },

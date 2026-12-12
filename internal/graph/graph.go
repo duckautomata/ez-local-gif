@@ -101,7 +101,12 @@
 //     a plain reverse). A bounce yields a palindrome, which a reverse leaves
 //     bit-identical, so only the reverse parity in front of the first bounce
 //     emits a reverse filter; reverse ops behind a bounce are dropped
-//     (see compiler.reverse)) → the final-canvas ops (Phase 3: text and overlays in the
+//     (see compiler.reverse)) → the start frame (the startframe op, wherever
+//     it sits in the stack: the clip is rotated so it begins at
+//     Plan.StartFrame, "split[sh][st];[st]trim=start_frame=K[stt];
+//     [sh]trim=end_frame=K[shh];[stt][shh]concat=n=2:v=1:a=0,setpts=…,
+//     fps=F:round=near"; the first K frames are buffered meanwhile, see
+//     compiler.startFrame) → the final-canvas ops (Phase 3: text and overlays in the
 //     order given, on the output canvas, which is forced to rgba first) →
 //     format=rgba. Apart from the webp_anim case above, trim never becomes a
 //     filter: it is expressed as -ss/-to input seek args (source time,
@@ -299,6 +304,17 @@ type Plan struct {
 	// the frame by output time). That rule is enc's to implement; this flag
 	// only reports the fact.
 	Bounced bool
+
+	// StartFrame is > 0 when a startframe op rotates the clip: output frame 0
+	// is frame StartFrame of the clip as it would play without the op, and
+	// the frames in front of it follow at the end (Duration and Frames are
+	// unchanged). Like a bounced plan, stills/proxies of such a plan must
+	// never seek the input: the rotation counts frames from the render's own
+	// start, so enc decodes the whole trim window. The rotation stage buffers
+	// StartFrame output-sized RGBA frames. 0 = not rotated; below Frames
+	// whenever Frames is known.
+	StartFrame int
+
 	// TextFiles lists every text op's body in filter order. The compiler
 	// emits "textfile=<Placeholder>" (a token of letters, digits and
 	// underscores; once per drawtext stage the op compiles to — a translucent
@@ -384,6 +400,9 @@ func CompileWithSources(srcs []recipe.ProbeInfo, ops []recipe.Op, out recipe.Out
 	if err := c.reverse(decoded); err != nil {
 		return nil, err
 	}
+	if err := c.startFrame(decoded); err != nil {
+		return nil, err
+	}
 	if err := c.finalCanvas(decoded); err != nil {
 		return nil, err
 	}
@@ -421,7 +440,7 @@ var detectOps = map[string]bool{
 // detected box — jobs' autocropDetectionOps collects them from the whole
 // stack. The detectOps kinds are applied in the usual stage order and
 // validated like Compile does (errors name the op by its index in ops);
-// every other kind — geometry, reverse, text, overlay, an autocrop itself,
+// every other kind — geometry, reverse, startframe, text, overlay, an autocrop itself,
 // even an unknown kind — is ignored, params unread. srcs is the recipe's source list (only srcs[0],
 // the main source, is read; the overlay sources are irrelevant without
 // overlay ops). There is no Output: the fps is the fps op's, else the

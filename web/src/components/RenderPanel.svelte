@@ -17,17 +17,19 @@
   // resize happens here instead of in another tool.
   const est = $derived(app.source ? planMaster(app.source.info, effectiveOps(app.ops, app.output), app.output) : null);
   const verdict = $derived(est ? masterVerdict(est, caps) : null);
+  /** which op est.bufferBytes is held by (see planMaster) */
+  const bufferedBy = $derived(app.ops.reverse ? 'reverse' : 'start frame');
   /**
    * the muted one-liner: "2560×1440 · 704 frames · ~9.7 GiB of decoded
    * frames · about 2× that on scratch"; a reversed png / jpeg adds the RAM
    * its reverse filter holds before the one frame comes out ("· ~1.2 GiB
-   * buffered by the reverse")
+   * buffered by the reverse"), or a start frame the frames in front of it
    */
   const estimateLine = $derived.by(() => {
     if (!est) return '';
     let s = `${est.upperBound ? 'up to ' : ''}${est.w}×${est.h} · ${est.frames} ${est.frames === 1 ? 'frame' : 'frames'} · ~${fmtBytesShort(est.bytes)} of decoded frames`;
     if (est.factor > 1) s += ` · about ${est.factor}× that on scratch`;
-    if (est.bufferBytes > 0) s += ` · ~${fmtBytesShort(est.bufferBytes)} buffered by the reverse`;
+    if (est.bufferBytes > 0) s += ` · ~${fmtBytesShort(est.bufferBytes)} buffered by the ${bufferedBy}`;
     if (est.upperBound) s += ' before crop-to-content';
     return s;
   });
@@ -56,8 +58,8 @@
     const refused = est.upperBound ? ' unless crop-to-content shrinks the frame enough, so Render may be refused' : ', so Render will be refused';
     const overCap = `over this server's ${fmtBytesShort(caps.maxMasterBytes)} limit${refused}. ${fitsLine} (or raise EZLG_MAX_MASTER_BYTES on the server).`;
     if (verdict.by === 'buffer') {
-      // a reversed png / jpeg: one frame of master, but the reverse filter holds the whole clip in RAM before it comes out (render.go admitReversed)
-      return `${pre}~${fmtBytesShort(est.bufferBytes)} buffered by the reverse (${est.bufferFrames} frames)${post} — ${overCap}`;
+      // a reversed (or late-starting) png / jpeg: one frame of master, but the reverse filter holds the whole clip — the start frame, everything in front of it — in RAM before it comes out (render.go admitReversed)
+      return `${pre}~${fmtBytesShort(est.bufferBytes)} buffered by the ${bufferedBy} (${est.bufferFrames} frames)${post} — ${overCap}`;
     }
     const what = `${pre}~${fmtBytesShort(est.bytes)} of decoded frames${post}`;
     if (verdict.by === 'cap') return `${what} — ${overCap}`;

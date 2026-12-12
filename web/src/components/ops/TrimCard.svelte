@@ -13,6 +13,7 @@
     sourceSpan,
     trimRange,
     trimStartMax,
+    unrotatedFrame,
   } from '../../lib/state.svelte';
   import NumField from '../NumField.svelte';
   import OpCard from '../OpCard.svelte';
@@ -70,8 +71,13 @@
   // "after the last forward frame" instead (same fwdTotal guard as
   // frameWindow; without bounce fwdTotal === total and nothing changes).
   const fwdTotal = $derived(ops.bounce && !info.isStill && total >= 2 && total % 2 === 0 ? total / 2 : total);
-  const endIdx = $derived(i >= fwdTotal ? fwdTotal - 1 : i);
-  const endWin = $derived(frameWindow(info, app.ops, app.output, endIdx));
+  // (Counted without the start frame, which runs after the trim: frameWindow
+  // undoes that rotation for i itself, so a mirrored notch only needs the
+  // range end — "to the end" when the trim has none — as its window end.)
+  const plain = $derived(unrotatedFrame(info, ops, app.output, i));
+  const mirrored = $derived(plain >= fwdTotal);
+  const endIdx = $derived(mirrored ? fwdTotal - 1 : plain);
+  const endWin = $derived(mirrored ? { start: win.start, end: range.end >= dur ? 0 : range.end } : win);
   const atLast = $derived(total > 0 && endIdx >= fwdTotal - 1);
 
   /** setStart: the start of the frame under the scrubber becomes the trim start. */

@@ -113,8 +113,9 @@ soft edge 0..10 px; at least one set), `feather` (`radius` = Gaussian sigma in s
 `autocrop` (`threshold`, `padding`), `text` (`text`, `font` = fontconfig
 family, `size`, `color`, `border`, `box`, `anchor`, `x`/`y`, `start`/`end`) and `overlay`
 (`source` = index into `sources`, `width`/`height`, `opacity`, `noLoop`, `anchor`, `x`/`y`,
-`start`/`end`), and from Phase 4 `bounce` (no params: forward then back — 2× frames and
-duration). `scripts/integration-test.sh` covers `POST /api/upload`, `POST
+`start`/`end`), from Phase 4 `bounce` (no params: forward then back — 2× frames and
+duration), and `startframe` (`time` = output seconds after every other timing op: start on that
+frame and play what came before it at the end). `scripts/integration-test.sh` covers `POST /api/upload`, `POST
 /api/sources/from-result`, `GET /api/sources/{hash}`, `GET /api/fonts`, `POST /api/still`, `POST
 /api/proxy`, `POST /api/jobs`, `GET /api/jobs/{id}` (polling), `GET /out/{hash}/{name}` (with and
 without `?dl=1`), `GET /api/capabilities` and `GET /healthz`, including the Phase 3 and Phase 4
