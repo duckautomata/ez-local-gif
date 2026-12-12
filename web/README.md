@@ -66,7 +66,7 @@ into the Go binary by `web/embed.go`.
                                  feather/bounce gating against an older ezlg)
     src/lib/editsource.ts        "edit as source": open tab → POST /api/sources/from-result → navigate
     src/lib/toast.svelte.ts      toasts
-    src/components/…             UploadZone (+ /input picker, mixed-drop choice), ProbeBadge, Preview
+    src/components/…             UploadZone (+ URL field, /input picker, mixed-drop choice), ProbeBadge, Preview
                                  (+ CropOverlay, OverlayLayer drag boxes, eyedropper layer, Play/Stop),
                                  AnchorGrid, ops/* (Trim, Crop + auto-crop, Resize, Fps, Speed + reverse
                                  + bounce, StartFrame, Background, FlipRotate, Delay, OverlaysPanel →
@@ -289,6 +289,11 @@ into the Go binary by `web/embed.go`.
   frame the server starts on. The scrubber runs over the result (frame 1 = the
   start frame): `unrotatedFrame` maps back wherever source time is needed
   (Trim "from scrubber", crop mode). Forced off in batch.
+- **Load from a URL** (`features.urlInput`): the field in the upload zone (behind "From URL…" once
+  a source is loaded), a link pasted outside a text field, and a link dropped on the zone all do
+  `POST /api/sources/from-url {"url": …}`. Only a text that is one http(s) URL counts as a link
+  (`lib/files.ts` `linkFromText`). There is no byte progress — the bar is indeterminate — and Cancel
+  aborts the request, which ends the download on the server. A failed link stays in the field.
 - **Save to /output / pick from /input**: the result card (and each batch row)
   gets "Save to /output" when `features.outputSave` — `POST
   /api/results/{recipeHash}/save {"file": name}` → toast with the returned

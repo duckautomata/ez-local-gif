@@ -19,6 +19,7 @@ import (
 
 	"github.com/duckautomata/ez-local-gif/internal/discordlint"
 	"github.com/duckautomata/ez-local-gif/internal/enc"
+	"github.com/duckautomata/ez-local-gif/internal/fetch"
 	"github.com/duckautomata/ez-local-gif/internal/jobs"
 	"github.com/duckautomata/ez-local-gif/internal/probe"
 	"github.com/duckautomata/ez-local-gif/internal/recipe"
@@ -137,8 +138,10 @@ func outputFormats() []string {
 // support from the formats list (web capabilities.svelte.ts
 // phase4OpsOffered); "morph" (Phase 5a) names the Background card's Edges
 // controls (the morph op: fill pinholes, shift edge, soft edge) the same
-// way, and "startFrame" the Starting frame card (the startframe op). Every
-// flag but those four is a property of this build.
+// way, and "startFrame" the Starting frame card (the startframe op).
+// "urlInput" is off when the operator switched the URL input off
+// (Config.URLInput). Every flag but "fonts", "inputPick", "outputSave",
+// "gifski" and "urlInput" is a property of this build.
 func (s *Server) features(fonts bool, versions map[string]string) map[string]bool {
 	inputPick, outputSave := false, false
 	if s.jm != nil {
@@ -150,6 +153,7 @@ func (s *Server) features(fonts bool, versions map[string]string) map[string]boo
 		"keying": true, "overlays": true, "proxy": true, "fonts": fonts,
 		"feather": true, "bounce": true, "morph": true,
 		"startFrame": true,
+		"urlInput":   s.cfg.URLInput != fetch.ModeOff,
 		"inputPick":  inputPick, "outputSave": outputSave,
 		"gifski": versions["gifski"] != "",
 	}

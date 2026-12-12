@@ -130,6 +130,12 @@ Polish + extras, DESIGN.md §10 item 4 — built 2026-08-29:
   scrubber and every output format follow. It counts frames after trim, fps, speed, reverse and
   bounce; text and overlay times count from the new start.
 
+- **Load from a URL (2026-12-12)** — paste a link to a GIF, image or video into the upload box, or
+  just press Ctrl+V anywhere or drop the link on the box: the server downloads the file and it
+  becomes the source like an upload. The link has to point at the file itself (a web page is refused
+  with a hint). Cancel stops the download. By default only internet addresses are loaded;
+  `EZLG_URL_INPUT=lan` adds private ones and `off` removes the feature. DESIGN.md §4.5.
+
 ## Post-Phase-4 fixes
 
 - **GIF colors of the last frame are right (2026-12-12)** — a color that appeared only in a GIF's

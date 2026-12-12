@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/duckautomata/ez-local-gif/internal/fetch"
 	"github.com/duckautomata/ez-local-gif/internal/ffrun"
 	"github.com/duckautomata/ez-local-gif/internal/jobs"
 	"github.com/duckautomata/ez-local-gif/internal/recipe"
@@ -157,7 +158,7 @@ func tinyPNG(t *testing.T) []byte {
 // the user to raise it, so it has to be a real knob with the manager's
 // default when unset or unparsable.
 func TestServeConfigFromEnv(t *testing.T) {
-	for _, k := range []string{"EZLG_ADDR", "EZLG_DATA", "EZLG_SCRATCH", "EZLG_TTL_HOURS", "EZLG_MAX_BYTES", "EZLG_MAX_UPLOAD_MB", "EZLG_CONCURRENCY", "EZLG_MAX_MASTER_BYTES", "EZLG_INPUT", "EZLG_OUTPUT"} {
+	for _, k := range []string{"EZLG_ADDR", "EZLG_DATA", "EZLG_SCRATCH", "EZLG_TTL_HOURS", "EZLG_MAX_BYTES", "EZLG_MAX_UPLOAD_MB", "EZLG_CONCURRENCY", "EZLG_MAX_MASTER_BYTES", "EZLG_INPUT", "EZLG_OUTPUT", "EZLG_URL_INPUT"} {
 		t.Setenv(k, "")
 	}
 	cfg := serveConfigFromEnv()
@@ -172,6 +173,18 @@ func TestServeConfigFromEnv(t *testing.T) {
 	if cfg.inputDir != "/input" || cfg.outputDir != "/output" {
 		t.Errorf("input/output defaults = %q / %q, want /input and /output", cfg.inputDir, cfg.outputDir)
 	}
+
+	if cfg.urlInput != fetch.ModePublic {
+		t.Errorf("unset EZLG_URL_INPUT: %q, want public (no private addresses)", cfg.urlInput)
+	}
+	// A typo must not open the LAN up, nor quietly keep the feature on.
+	for v, want := range map[string]fetch.Mode{"lan": fetch.ModeLAN, " Off ": fetch.ModeOff, "public": fetch.ModePublic, "lna": fetch.ModeOff} {
+		t.Setenv("EZLG_URL_INPUT", v)
+		if got := serveConfigFromEnv().urlInput; got != want {
+			t.Errorf("EZLG_URL_INPUT=%q: %q, want %q", v, got, want)
+		}
+	}
+	t.Setenv("EZLG_URL_INPUT", "")
 
 	t.Setenv("EZLG_MAX_MASTER_BYTES", "1048576")
 	t.Setenv("EZLG_CONCURRENCY", "3")

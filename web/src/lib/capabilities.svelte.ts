@@ -7,7 +7,8 @@
 // phase4OpsOffered) when an older ezlg serves a newer SPA, and the
 // "Edges" fold of the Background card (morph: the fold is hidden and the
 // morph op switched off on a server without it), and the notice on the
-// Starting frame card (startFrame). The "formats" list gates
+// Starting frame card (startFrame), and the "load from a URL" field
+// (urlInput; off on an older server or with EZLG_URL_INPUT=off). The "formats" list gates
 // the MP4 / WebM Format options the same way (formatOffered).
 // The same answer carries the server's frame-master cap ("maxMasterBytes",
 // jobs.Options.MaxMasterBytes) and scratch budget ("scratchBudgetBytes"),
@@ -27,7 +28,7 @@
 
 import { getCapabilities, type Capabilities } from './api';
 
-export const FEATURE_NAMES = ['fit', 'sequence', 'optimize', 'keying', 'overlays', 'proxy', 'fonts', 'feather', 'bounce', 'inputPick', 'outputSave', 'gifski', 'morph', 'startFrame'] as const;
+export const FEATURE_NAMES = ['fit', 'sequence', 'optimize', 'keying', 'overlays', 'proxy', 'fonts', 'feather', 'bounce', 'inputPick', 'outputSave', 'gifski', 'morph', 'startFrame', 'urlInput'] as const;
 export type FeatureName = (typeof FEATURE_NAMES)[number];
 export type Features = Record<FeatureName, boolean>;
 

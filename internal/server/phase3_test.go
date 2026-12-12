@@ -43,7 +43,7 @@ func TestFeatures(t *testing.T) {
 		want := map[string]bool{
 			"fit": true, "sequence": true, "optimize": true,
 			"keying": true, "overlays": true, "proxy": true, "fonts": fonts,
-			"feather": true, "bounce": true, "morph": true, "startFrame": true,
+			"feather": true, "bounce": true, "morph": true, "startFrame": true, "urlInput": true,
 			// Phase 4 flags: this env has no input/output dirs, and gifski
 			// mirrors the version-probed toolchain (TestCapabilitiesInOut
 			// covers the enabled side, TestGifskiFeatureProbed the resolved-

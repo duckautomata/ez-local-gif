@@ -34,6 +34,11 @@
 //	EZLG_INPUT           read-only "pick from /input" directory (default "/input"); checked
 //	                     once at startup like EZLG_OUTPUT (features.inputPick); the listing
 //	                     itself is read per request
+//	EZLG_URL_INPUT       where "load from a URL" may download from: "public" (default) =
+//	                     internet addresses only, "lan" = also private networks and this
+//	                     machine, "off" = feature off (features.urlInput false, 503). An
+//	                     unknown value is logged and means "off". Downloads are capped by
+//	                     EZLG_MAX_UPLOAD_MB
 //	EZLG_FFMPEG etc.     override tool paths (see ffrun.LookupTools; EZLG_FC_LIST for the
 //	                     fontconfig fc-list behind GET /api/fonts)
 //
@@ -58,6 +63,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/duckautomata/ez-local-gif/internal/fetch"
 	"github.com/duckautomata/ez-local-gif/internal/ffrun"
 	"github.com/duckautomata/ez-local-gif/internal/jobs"
 	"github.com/duckautomata/ez-local-gif/internal/server"
@@ -133,7 +139,9 @@ type serveConfig struct {
 	// the directory is not usable at startup.
 	outputDir string
 	inputDir  string
-	drain     time.Duration
+	// urlInput is server.Config.URLInput (EZLG_URL_INPUT).
+	urlInput fetch.Mode
+	drain    time.Duration
 }
 
 func serveConfigFromEnv() serveConfig {
@@ -148,8 +156,20 @@ func serveConfigFromEnv() serveConfig {
 		maxMaster: envInt("EZLG_MAX_MASTER_BYTES", jobs.DefaultMaxMasterBytes),
 		outputDir: envStr("EZLG_OUTPUT", "/output"),
 		inputDir:  envStr("EZLG_INPUT", "/input"),
+		urlInput:  urlInputFromEnv(),
 		drain:     drainTimeout,
 	}
+}
+
+// urlInputFromEnv reads EZLG_URL_INPUT. The setting restricts what the server
+// may reach, so a value it does not know switches the feature off.
+func urlInputFromEnv() fetch.Mode {
+	v := os.Getenv("EZLG_URL_INPUT")
+	mode, ok := fetch.ParseMode(v)
+	if !ok {
+		log.Printf("invalid EZLG_URL_INPUT=%q (want public, lan or off): loading from a URL is off", v)
+	}
+	return mode
 }
 
 // serve runs the server until SIGINT/SIGTERM, then drains and returns.
@@ -207,7 +227,7 @@ func runServer(ctx context.Context, cfg serveConfig, ln net.Listener) error {
 	log.Printf("phase 4 file exchange: save to %s = %v (EZLG_OUTPUT), pick from %s = %v (EZLG_INPUT)",
 		cfg.outputDir, jm.OutputSaveEnabled(), cfg.inputDir, jm.InputPickEnabled())
 
-	h := server.NewServer(server.Config{MaxUploadBytes: maxUpload, Version: Version}, st, jm, tools, web.Dist())
+	h := server.NewServer(server.Config{MaxUploadBytes: maxUpload, Version: Version, URLInput: cfg.urlInput}, st, jm, tools, web.Dist())
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 30 * time.Second,

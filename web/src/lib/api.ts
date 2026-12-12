@@ -27,6 +27,7 @@
 // Phase 4 (capability-gated — see lib/capabilities.svelte.ts):
 //   GET  /api/input                                   -> InputResponse ({files: [...]}, features.inputPick)
 //   POST /api/sources/from-input {name}               -> Source (ingests a /input file like an upload)
+//   POST /api/sources/from-url {url}                  -> Source (the server downloads it, features.urlInput)
 //   POST /api/results/{recipeHash}/save {file, name?} -> {name} (writes a result file to /output, features.outputSave)
 // Errors are {"error": "message"} with a 4xx/5xx status.
 
@@ -531,6 +532,11 @@ export interface InputResponse {
   files: InputFile[] | null;
 }
 
+/** Body of POST /api/sources/from-url: an http(s) link to the media file itself. */
+export interface FromURLRequest {
+  url: string;
+}
+
 /** Body of POST /api/sources/from-input: the exact name of a listed /input file. */
 export interface FromInputRequest {
   name: string;
@@ -784,6 +790,16 @@ export async function listInput(signal?: AbortSignal): Promise<InputFile[]> {
 export function sourceFromInput(name: string, signal?: AbortSignal): Promise<Source> {
   const body: FromInputRequest = { name };
   return requestJSON<Source>('/api/sources/from-input', jsonInit('POST', body, signal));
+}
+
+/**
+ * sourceFromURL has the server download the media file behind a URL and ingest
+ * it like an upload (features.urlInput). The download runs inside this request:
+ * aborting the signal cancels it on the server too.
+ */
+export function sourceFromURL(url: string, signal?: AbortSignal): Promise<Source> {
+  const body: FromURLRequest = { url };
+  return requestJSON<Source>('/api/sources/from-url', jsonInit('POST', body, signal));
 }
 
 /**

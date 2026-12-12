@@ -199,3 +199,34 @@ export function sequenceDelayOverride(seq: { delayMs: number } | null | undefine
   const want = Math.min(60000, Math.max(1, Math.round(requestedMs)));
   return seq.delayMs !== want ? want : 0;
 }
+
+/**
+ * linkFromText returns the http(s) URL a pasted or dropped text consists of,
+ * '' when it is anything else (prose that merely contains a link included).
+ */
+export function linkFromText(text: string | null | undefined): string {
+  const t = (text ?? '').trim();
+  if (!/^https?:\/\/\S+$/i.test(t)) return '';
+  return URL.canParse(t) ? t : '';
+}
+
+/**
+ * linkFromTransfer returns the link carried by a drop or paste, '' without
+ * one. text/uri-list may hold several lines and "#" comments: the first link
+ * counts.
+ */
+export function linkFromTransfer(data: Pick<DataTransfer, 'getData'> | null | undefined): string {
+  if (!data) return '';
+  for (const line of data.getData('text/uri-list').split(/\r?\n/)) {
+    const link = linkFromText(line);
+    if (link) return link;
+  }
+  return linkFromText(data.getData('text/plain'));
+}
+
+/** linkHost is the host name of a typed URL for display ('' when it has none); a missing scheme means https, as on the server. */
+export function linkHost(raw: string): string {
+  const t = raw.trim();
+  const full = t.includes('://') ? t : `https://${t}`;
+  return URL.canParse(full) ? new URL(full).hostname : '';
+}

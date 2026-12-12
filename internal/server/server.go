@@ -30,6 +30,14 @@
 //	                                EXACTLY match a GET /api/input entry: an unknown name or a traversal
 //	                                attempt ("../x") is a 404; 503 when the picker is off or /input
 //	                                stopped being usable after startup
+//	POST /api/sources/from-url      {"url": "https://host/clip.gif"} → the server downloads that file and
+//	                                ingests it exactly like an upload (sha256 dedupe, probe) → 200
+//	                                recipe.Source; a missing scheme means https. 400 for an unusable URL
+//	                                or an address this server may not fetch from (private networks,
+//	                                unless Config.URLInput is "lan"); 413 over maxUploadBytes; 422 when
+//	                                the other server fails or the link is no media file (a web page,
+//	                                typically); 504 when it stalls; 503 when the feature is off
+//	                                (features.urlInput false)
 //	POST /api/results/{recipeHash}/save
 //	                                Phase 4: {"file": "<manifest name>", "name": "<optional base>"} →
 //	                                copies that result file into the mounted /output dir under a
@@ -91,6 +99,7 @@
 //	                                "feather": true, "bounce": true (the Phase 4 op kinds, named so
 //	                                the SPA can gate those cards on older servers),
 //	                                "morph": true, "startFrame": true (the same, for later ops),
+//	                                "urlInput": <true unless Config.URLInput is "off">,
 //	                                "inputPick": <true iff the /input dir was readable at startup>,
 //	                                "outputSave": <true iff the /output dir was writable at startup>,
 //	                                "gifski": <true iff the gifski binary answered its version probe>}}
@@ -119,7 +128,7 @@
 // browser marks as coming from another site — Sec-Fetch-Site: cross-site,
 // or an Origin whose host is not this server's — are refused with 403, and
 // the JSON endpoints (/api/still, /api/proxy, /api/jobs,
-// /api/sources/from-result, /api/sources/from-input,
+// /api/sources/from-result, /api/sources/from-input, /api/sources/from-url,
 // /api/results/{recipeHash}/save) require Content-Type application/json
 // (415 otherwise). The SPA's own requests and header-less clients such as curl
 // are unaffected.
@@ -146,6 +155,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/duckautomata/ez-local-gif/internal/fetch"
 	"github.com/duckautomata/ez-local-gif/internal/ffrun"
 	"github.com/duckautomata/ez-local-gif/internal/jobs"
 	"github.com/duckautomata/ez-local-gif/internal/store"
@@ -153,8 +163,11 @@ import (
 
 // Config for the HTTP layer.
 type Config struct {
-	MaxUploadBytes int64 // e.g. 2 GiB
+	MaxUploadBytes int64 // e.g. 2 GiB; also caps a download from a URL
 	Version        string
+	// URLInput says where POST /api/sources/from-url may fetch from
+	// (EZLG_URL_INPUT); "" = fetch.ModePublic.
+	URLInput fetch.Mode
 }
 
 // Defaults.
@@ -295,6 +308,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST /api/upload", s.handleUpload)
 	mux.HandleFunc("POST /api/sources/from-result", s.handleSourceFromResult)
 	mux.HandleFunc("POST /api/sources/from-input", s.handleSourceFromInput)
+	mux.HandleFunc("POST /api/sources/from-url", s.handleSourceFromURL)
 	mux.HandleFunc("GET /api/sources/{hash}", s.handleGetSource)
 	mux.HandleFunc("GET /api/input", s.handleListInput)
 	mux.HandleFunc("GET /api/fonts", s.handleFonts)

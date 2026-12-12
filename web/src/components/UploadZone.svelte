@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { isAbortError, listInput, messageOf, sourceFromInput, upload, type InputFile, type UploadHandle } from '../lib/api';
+  import { isAbortError, listInput, messageOf, sourceFromInput, sourceFromURL, upload, type InputFile, type UploadHandle } from '../lib/api';
   import { batch, exitBatch, startBatch } from '../lib/batch.svelte';
   import { caps } from '../lib/capabilities.svelte';
-  import { planDropSniffed, sequenceDelayOverride, sequenceFps } from '../lib/files';
+  import { linkFromTransfer, linkHost, planDropSniffed, sequenceDelayOverride, sequenceFps } from '../lib/files';
   import { fmtBytes, fmtNum } from '../lib/format';
   import { resetRender } from '../lib/render.svelte';
   import { app, DEFAULT_DELAY_MS, setSource } from '../lib/state.svelte';
@@ -15,6 +15,8 @@
 
   let dragging = $state(false);
   let uploading = $state(false);
+  /** the server is downloading a link (loadURL) */
+  let urlLoading = $state(false);
   let loaded = $state(0);
   let total = $state(0);
   let currentName = $state('');
@@ -24,11 +26,11 @@
   let delayMs = $state(DEFAULT_DELAY_MS);
 
   const percent = $derived(total > 0 ? Math.min(100, (loaded / total) * 100) : 0);
-  const compact = $derived((app.source !== null || batch.active) && !uploading);
+  const compact = $derived((app.source !== null || batch.active) && !uploading && !urlLoading);
   const seqFps = $derived(sequenceFps(delayMs));
 
   async function send(files: File[]) {
-    if (uploading) {
+    if (uploading || urlLoading) {
       toast.info('An upload is already in progress');
       return;
     }
@@ -83,6 +85,7 @@
   /** enter batch mode with one row per file (Phase 4). */
   function startFiles(files: File[]) {
     mixed = null;
+    urlAbort?.abort(); // a link still loading must not replace the batch later
     resetRender();
     setSource(null); // fresh state for a fresh drop, like a single upload
     void startBatch(files);
@@ -144,18 +147,63 @@
     }
   }
 
+  // ---- load from a URL (features.urlInput): the server downloads it --------
+  const urlInput = $derived(caps.features.urlInput);
+  let url = $state('');
+  /** the field is always there in the empty state; with a source loaded it is opened on demand */
+  let urlOpen = $state(false);
+  let urlAbort: AbortController | null = null;
+
+  async function loadURL(raw: string) {
+    const link = raw.trim();
+    if (!link) return;
+    if (uploading || urlLoading) {
+      toast.info('An upload is already in progress');
+      return;
+    }
+    url = link; // a pasted link shows in the field, and stays there to fix if it fails
+    urlLoading = true;
+    const abort = new AbortController();
+    urlAbort = abort;
+    try {
+      const src = await sourceFromURL(link, abort.signal);
+      mixed = null;
+      resetRender();
+      exitBatch();
+      setSource(src);
+      url = '';
+      urlOpen = false;
+      toast.success(`Loaded ${src.name} (${fmtBytes(src.size)})`);
+    } catch (e) {
+      urlOpen = true;
+      if (!isAbortError(e)) toast.error(`Could not load that URL: ${messageOf(e)}`);
+    } finally {
+      urlLoading = false;
+      urlAbort = null;
+    }
+  }
+
+  function onURLSubmit(e: SubmitEvent) {
+    e.preventDefault();
+    void loadURL(url);
+  }
+
   function cancel() {
     handle?.abort();
+    urlAbort?.abort();
   }
 
   function openPicker() {
-    if (!uploading) fileInput?.click();
+    if (!uploading && !urlLoading) fileInput?.click();
   }
 
   function onDrop(e: DragEvent) {
     e.preventDefault();
     dragging = false;
-    void accept(e.dataTransfer?.files);
+    // A picture dragged from another page arrives as a file or only as a link.
+    const link = e.dataTransfer?.files.length ? '' : linkFromTransfer(e.dataTransfer);
+    if (link && urlInput) void loadURL(link);
+    else void accept(e.dataTransfer?.files);
   }
 
   function onDragOver(e: DragEvent) {
@@ -171,7 +219,7 @@
     void accept(files);
   }
 
-  // Ctrl+V of a file (e.g. copied from Explorer) or an image bitmap.
+  // Ctrl+V of a file (e.g. copied from Explorer), an image bitmap or a link.
   onMount(() => {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -187,7 +235,14 @@
         }
       }
       if (files.length === 0 && e.clipboardData?.files.length) files.push(...e.clipboardData.files);
-      if (files.length === 0) return;
+      if (files.length === 0) {
+        const link = urlInput ? linkFromTransfer(e.clipboardData) : '';
+        if (link) {
+          e.preventDefault();
+          void loadURL(link);
+        }
+        return;
+      }
       e.preventDefault();
       // Pasted bitmaps come in as "image.png" — give them a timestamped name.
       void accept(files.map((f) => (f.name ? f : new File([f], `pasted-${Date.now()}.png`, { type: f.type }))));
@@ -205,6 +260,21 @@
   is no role="button" wrapper any more). In the empty state the picker button
   spans the dashed box, so clicking anywhere in it still opens the dialog.
 -->
+{#snippet urlForm()}
+  <form class="urlform" onsubmit={onURLSubmit}>
+    <input
+      type="text"
+      inputmode="url"
+      autocomplete="off"
+      spellcheck="false"
+      aria-label="URL of an image or video"
+      placeholder="https://… link to a GIF, image or video file"
+      bind:value={url}
+    />
+    <button type="submit" class="sm" disabled={!url.trim()}>Load URL</button>
+  </form>
+{/snippet}
+
 <div
   class="zone card"
   class:dragging
@@ -226,6 +296,12 @@
       <div class="progress"><div style:width="{percent}%"></div></div>
       <button type="button" class="sm ghost" onclick={cancel}>Cancel</button>
     </div>
+  {:else if urlLoading}
+    <div class="up">
+      <span class="name">Downloading{linkHost(url) ? ` from ${linkHost(url)}` : ''}…</span>
+      <div class="progress indeterminate" role="progressbar" aria-label="Downloading"><div></div></div>
+      <button type="button" class="sm ghost" onclick={cancel}>Cancel</button>
+    </div>
   {:else if compact}
     <div class="row between">
       <span class="muted small">
@@ -237,9 +313,13 @@
           <span class="muted">sequence delay</span>
           <NumField bind:value={delayMs} min={1} max={60000} small /><span class="muted">ms{#if seqFps > 0}&nbsp;→ {fmtNum(seqFps)} fps{/if}</span>
         </label>
+        {#if urlInput}
+          <button type="button" class="sm ghost" onclick={() => (urlOpen = !urlOpen)} aria-expanded={urlOpen}>From URL…</button>
+        {/if}
         <button type="button" class="sm" onclick={openPicker}>Choose file(s)…</button>
       </span>
     </div>
+    {#if urlInput && urlOpen}{@render urlForm()}{/if}
   {:else}
     <div class="big">
       <button type="button" class="pick" onclick={openPicker}>
@@ -251,6 +331,7 @@
         <span class="title">Drop a file here, paste it, or</span>
         <span class="btn primary">Choose file(s)…</span>
       </button>
+      {#if urlInput}{@render urlForm()}{/if}
       <p class="hint">GIF · WebP · APNG · AVIF · PNG · JPEG · MP4 · MKV · MOV (ProRes 4444 alpha) · WebM</p>
       <label class="seq hint" title="Per-frame delay used when several images are uploaded as a sequence">
         <span>Several images (PNG / JPEG / WebP / BMP / TIFF) = one sequence · frame delay</span>
@@ -261,7 +342,7 @@
     </div>
   {/if}
 
-  {#if mixed && !uploading}
+  {#if mixed && !uploading && !urlLoading}
     {@const m = mixed}
     {@const others = m.files.length - m.images.length}
     <div class="mixed note">
@@ -288,7 +369,7 @@
     </div>
   {/if}
 
-  {#if inputPick && !uploading}
+  {#if inputPick && !uploading && !urlLoading}
     <div class="inputpick">
       <button type="button" class="sm ghost" onclick={() => void toggleInput()} aria-expanded={inputOpen}>
         {inputOpen ? 'Hide /input' : '…or pick from /input'}
@@ -397,6 +478,21 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
+  }
+  .urlform {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    max-width: 560px;
+    margin: 0;
+  }
+  .urlform input {
+    flex: 1;
+    min-width: 0;
+  }
+  .zone.compact .urlform {
+    max-width: none;
+    margin-top: 8px;
   }
   .mixed {
     margin-top: 8px;

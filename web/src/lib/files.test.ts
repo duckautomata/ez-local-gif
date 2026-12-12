@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extOf, isSequenceFrame, naturalCompare, planDrop, planDropSniffed, sequenceDelayOverride, sequenceFps, sniffAnimated } from './files';
+import { extOf, isSequenceFrame, linkFromText, linkFromTransfer, linkHost, naturalCompare, planDrop, planDropSniffed, sequenceDelayOverride, sequenceFps, sniffAnimated } from './files';
 
 const f = (name: string, type = '') => ({ name, type });
 
@@ -186,5 +186,29 @@ describe('sequenceDelayOverride', () => {
     expect(sequenceDelayOverride({ delayMs: 100 }, 3, 0.2)).toBe(1);
     expect(sequenceDelayOverride({ delayMs: 100 }, 3, 99_999)).toBe(60000);
     expect(sequenceDelayOverride({ delayMs: 60000 }, 3, 99_999)).toBe(0); // both clamp to the cap
+  });
+});
+
+describe('links', () => {
+  it('takes a text that is one http(s) URL and nothing else', () => {
+    expect(linkFromText(' https://host.example/a.gif?x=1\n')).toBe('https://host.example/a.gif?x=1');
+    expect(linkFromText('HTTP://host/a')).toBe('HTTP://host/a');
+    for (const t of ['', null, undefined, 'look: https://host/a.gif', 'https://host/a b', 'host/a.gif', 'file:///etc/passwd', 'javascript:alert(1)', 'https://']) {
+      expect(linkFromText(t), String(t)).toBe('');
+    }
+  });
+
+  it('reads a drop: the first link of the uri-list, else the plain text', () => {
+    const data = (m: Record<string, string>) => ({ getData: (k: string) => m[k] ?? '' });
+    expect(linkFromTransfer(data({ 'text/uri-list': '# a comment\r\nhttps://h/1.gif\r\nhttps://h/2.gif' }))).toBe('https://h/1.gif');
+    expect(linkFromTransfer(data({ 'text/plain': 'https://h/3.gif' }))).toBe('https://h/3.gif');
+    expect(linkFromTransfer(data({ 'text/plain': 'some words' }))).toBe('');
+    expect(linkFromTransfer(null)).toBe('');
+  });
+
+  it('names the host of a typed URL, with or without a scheme', () => {
+    expect(linkHost('https://user:pw@media.example.com:8443/a?token=x')).toBe('media.example.com');
+    expect(linkHost('media.example.com/a.gif')).toBe('media.example.com');
+    expect(linkHost('')).toBe('');
   });
 });

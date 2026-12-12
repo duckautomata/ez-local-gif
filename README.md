@@ -17,6 +17,7 @@ images — sized for Discord's emote (256 KiB, 128×128) and sticker (512 KiB, 3
   changing the starting frame.
 - **Batch** — apply one preset to a folder's worth of clips at once.
 - **Lossless GIF fast path** — trim/crop/frame-drop a GIF without re-encoding it.
+- **Load from a URL** — paste a link to a GIF, image or video and the server downloads it.
 - **/input picker + /output save** — read sources from a mounted host folder and save results
   back to one, no upload/download round trip.
 - **Live preview** — still scrubber over checkerboard/dark/light backdrops and an animated
@@ -62,6 +63,7 @@ kit, production image builds) is in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md)
 | `internal/graph` | Op stack → ffmpeg filter_complex (pure, golden-tested) |
 | `internal/enc` | argv builders for ffmpeg/gifsicle/… (pure, golden-tested) |
 | `internal/fit` | Fit-to-size search (ladder + secant over one knob; pure orchestration, fake-encoder tested) |
+| `internal/fetch` | Downloads the file behind a URL; decides which addresses may be reached (stdlib only) |
 | `internal/ffrun` | The only package that spawns processes; ffmpeg progress parsing |
 | `internal/discordlint` | GIF/WebP byte-level lint + fix, `MergeGIFHolds` (folds held GIF frames into the previous frame's delay; run on ffmpeg's GIF output before the gifsicle post-pass) (stdlib only) |
 | `internal/probe` | ffprobe → ProbeInfo (+ alpha scan) |
